@@ -11,15 +11,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate
+      - name: Unzip source
+        run: |
+          ZIP=$(find . -maxdepth 1 -name "*.zip" | head -1)
+          echo "Using: $ZIP"
+          mkdir src
+          unzip -q "$ZIP" -d src
 
       - name: Build (unsigned)
         run: |
-          xcodebuild -project ConfigurationEditor.xcodeproj \
+          PROJ=$(find src -name "*.xcodeproj" -not -path "*/__MACOSX/*" | head -1)
+          echo "Project: $PROJ"
+          xcodebuild -project "$PROJ" \
             -scheme ConfigurationEditor \
             -configuration Release \
             -sdk iphoneos \
@@ -29,11 +32,14 @@ jobs:
 
       - name: Package IPA
         run: |
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
+          echo "App: $APP"
           mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/ConfigurationEditor.app Payload/
+          cp -R "$APP" Payload/
           zip -qr ConfigurationEditor.ipa Payload
 
       - uses: actions/upload-artifact@v4
         with:
           name: ConfigurationEditor-ipa
           path: ConfigurationEditor.ipa
+          
