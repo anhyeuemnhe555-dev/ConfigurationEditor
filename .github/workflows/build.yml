@@ -1,3 +1,4 @@
+
 name: Build IPA
 
 on:
@@ -5,41 +6,119 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
-    runs-on: macos-latest
+    name: Build Configuration Editor
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-      - name: Unzip source
+      - name: Check Xcode and iOS SDK
+        shell: bash
         run: |
-          ZIP=$(find . -maxdepth 1 -name "*.zip" | head -1)
-          echo "Using: $ZIP"
-          mkdir src
-          unzip -q "$ZIP" -d src
+          set -euo pipefail
+          sw_vers
+          uname -m
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          VERSION=$(xcodebuild -version | awk 'NR == 1 {print $2}')
+          if [ "${VERSION%%.*}" -lt 16 ]; then
+            echo "::error::Xcode 16 or newer is required"
+            exit 1
+          fi
 
-      - name: Build (unsigned)
+      - name: Extract and verify source
+        shell: bash
         run: |
-          PROJ=$(find src -name "*.xcodeproj" -not -path "*/__MACOSX/*" | head -1)
-          echo "Project: $PROJ"
-          xcodebuild -project "$PROJ" \
+          set -euo pipefail
+          ROOT='ConfigurationEditor'
+          PROJ="$ROOT/ConfigurationEditor.xcodeproj"
+
+          if [ ! -f "$PROJ/project.pbxproj" ]; then
+            ZIP='Config-Editor-Source (1).zip'
+            test -f "$ZIP" || { echo "::error::Missing app source and $ZIP"; exit 1; }
+            unzip -tq "$ZIP"
+            mkdir -p src
+            unzip -q "$ZIP" -d src
+            ROOT='src/ConfigurationEditor'
+            PROJ="$ROOT/ConfigurationEditor.xcodeproj"
+          fi
+
+          printf 'PROJECT_PATH=%s\n' "$PROJ" >> "$GITHUB_ENV"
+          test -f "$PROJ/project.pbxproj"
+          test -f "$PROJ/xcshareddata/xcschemes/ConfigurationEditor.xcscheme"
+          test -f "$ROOT/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+          plutil -lint "$ROOT/Resources/Info.plist"
+          xcodebuild -list -project "$PROJ"
+
+      - name: Compile unsigned iOS app
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          xcodebuild \
+            -project "$PROJECT_PATH" \
             -scheme ConfigurationEditor \
             -configuration Release \
             -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$PWD/build" \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY='' \
             build
 
-      - name: Package IPA
+      - name: Verify compiled application
+        shell: bash
         run: |
-          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -1)
-          echo "App: $APP"
-          mkdir Payload
-          cp -R "$APP" Payload/
-          zip -qr ConfigurationEditor.ipa Payload
+          set -euo pipefail
 
-      - uses: actions/upload-artifact@v4
+          APP='build/Build/Products/Release-iphoneos/Config Editor.app'
+
+          test -d "$APP" || { echo "::error::Compiled app not found"; exit 1; }
+
+          plutil -lint "$APP/Info.plist"
+
+          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+
+          test -f "$APP/$EXEC"
+          xcrun lipo -verify_arch arm64 "$APP/$EXEC"
+          file "$APP/$EXEC"
+
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist"
+
+      - name: Package and verify IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APP='build/Build/Products/Release-iphoneos/Config Editor.app'
+
+          mkdir -p Payload
+          ditto "$APP" 'Payload/Config Editor.app'
+
+          zip -qry ConfigurationEditor.ipa Payload
+
+          test -s ConfigurationEditor.ipa
+          unzip -tq ConfigurationEditor.ipa
+          unzip -Z1 ConfigurationEditor.ipa | grep -Fx 'Payload/Config Editor.app/Info.plist'
+
+          ls -lh ConfigurationEditor.ipa
+          shasum -a 256 ConfigurationEditor.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
         with:
           name: ConfigurationEditor-ipa
           path: ConfigurationEditor.ipa
-          
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
