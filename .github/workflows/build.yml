@@ -1,3 +1,4 @@
+```yaml
 name: Build IPA
 
 on:
@@ -32,18 +33,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          ZIP='ConfigApp_FloatingGlass_v8.zip'
-
-          test -f "$ZIP" || {
-            echo '::error::ConfigApp_FloatingGlass_v8.zip not found'
-            exit 1
-          }
-
-          unzip -tq "$ZIP"
-          mkdir -p src
-          unzip -q "$ZIP" -d src
-
-          ROOT='src/ConfigurationEditor'
+          ZIP='ConfigApp_V9_GlassDrag.zip'
+          ROOT='ConfigurationEditor'
+          if [ -f "$ZIP" ]; then
+            unzip -tq "$ZIP"
+            mkdir -p src
+            unzip -q "$ZIP" -d src
+            ROOT='src/ConfigurationEditor'
+          fi
           PROJ="$ROOT/ConfigurationEditor.xcodeproj"
 
           printf 'PROJECT_PATH=%s\n' "$PROJ" >> "$GITHUB_ENV"
@@ -80,29 +77,17 @@ jobs:
         run: |
           set -euo pipefail
 
-          APP=$(find build/Build/Products/Release-iphoneos \
-            -maxdepth 1 \
-            -type d \
-            -name '*.app' \
-            -print -quit)
-
-          test -n "$APP" || {
-            echo '::error::Compiled app not found'
-            exit 1
-          }
+          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -type d -name '*.app' -print -quit)
+          test -n "$APP" || { echo '::error::Compiled app not found'; exit 1; }
 
           plutil -lint "$APP/Info.plist"
 
-          EXEC=$(/usr/libexec/PlistBuddy \
-            -c 'Print :CFBundleExecutable' \
-            "$APP/Info.plist")
-
+          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
           test -f "$APP/$EXEC"
 
           xcrun lipo "$APP/$EXEC" -verify_arch arm64
 
           mkdir -p Payload
-
           ditto "$APP" "Payload/$(basename "$APP")"
 
           zip -qry ConfigurationEditor.ipa Payload
@@ -110,7 +95,6 @@ jobs:
           test -s ConfigurationEditor.ipa
           unzip -tq ConfigurationEditor.ipa
           unzip -Z1 ConfigurationEditor.ipa | grep -Fx "Payload/$(basename "$APP")/Info.plist"
-
           ls -lh ConfigurationEditor.ipa
           shasum -a 256 ConfigurationEditor.ipa
 
@@ -131,3 +115,4 @@ jobs:
           path: xcodebuild.log
           if-no-files-found: ignore
           retention-days: 7
+```
