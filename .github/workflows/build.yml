@@ -32,10 +32,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          ZIP='ConfigApp_AutoDecode_v3.zip'
+          ZIP='ConfigApp_CleanBar_v4.zip'
 
           test -f "$ZIP" || {
-            echo '::error::ConfigApp_AutoDecode_v3.zip not found'
+            echo '::error::ConfigApp_CleanBar_v4.zip not found'
             exit 1
           }
 
