@@ -1,4 +1,3 @@
-
 name: Build IPA
 
 on:
@@ -15,15 +14,12 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 45
 
-    defaults:
-      run:
-        shell: bash
-
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
       - name: Check Xcode and SDK
+        shell: bash
         run: |
           set -euo pipefail
           sw_vers
@@ -31,26 +27,47 @@ jobs:
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
-      - name: Extract Source 2
+      - name: Extract and verify source
+        shell: bash
         run: |
           set -euo pipefail
-          ZIP='Config-Editor-Source 2.zip'
-          test -f "$ZIP" || { echo "::error::Missing $ZIP"; exit 1; }
+
+          ZIP='ConfigurationEditor-Focus-Source.zip'
+
+          test -f "$ZIP" || {
+            echo "::error::Source ZIP not found"
+            exit 1
+          }
+
           unzip -tq "$ZIP"
           mkdir -p src
           unzip -q "$ZIP" -d src
-          ROOT='src/ConfigurationEditor'
-          PROJ="$ROOT/ConfigurationEditor.xcodeproj"
+
+          PROJ=$(find src -type d \
+            -name 'ConfigurationEditor.xcodeproj' \
+            -not -path '*/__MACOSX/*' \
+            -print -quit)
+
+          test -n "$PROJ" || {
+            echo "::error::Xcode project not found"
+            exit 1
+          }
+
           test -f "$PROJ/project.pbxproj"
-          test -f "$PROJ/xcshareddata/xcschemes/ConfigurationEditor.xcscheme"
-          plutil -lint "$ROOT/Resources/Info.plist"
+
+          printf 'PROJECT_PATH=%s\n' "$PROJ" >> "$GITHUB_ENV"
+
+          echo "Project: $PROJ"
+
           xcodebuild -list -project "$PROJ"
 
       - name: Compile unsigned iOS app
+        shell: bash
         run: |
           set -euo pipefail
+
           xcodebuild \
-            -project 'src/ConfigurationEditor/ConfigurationEditor.xcodeproj' \
+            -project "$PROJECT_PATH" \
             -scheme ConfigurationEditor \
             -configuration Release \
             -sdk iphoneos \
@@ -63,20 +80,55 @@ jobs:
             CODE_SIGN_IDENTITY='' \
             build 2>&1 | tee xcodebuild.log
 
-      - name: Verify and package IPA
+      - name: Verify compiled application
+        shell: bash
         run: |
           set -euo pipefail
-          APP='build/Build/Products/Release-iphoneos/Config Editor.app'
-          test -d "$APP" || { echo '::error::Compiled app not found'; exit 1; }
+
+          APP=$(find build/Build/Products/Release-iphoneos \
+            -maxdepth 1 \
+            -type d \
+            -name '*.app' \
+            -print -quit)
+
+          test -n "$APP" || {
+            echo "::error::Compiled application not found"
+            exit 1
+          }
+
           plutil -lint "$APP/Info.plist"
-          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
+
+          EXEC=$(/usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleExecutable' \
+            "$APP/Info.plist")
+
           test -f "$APP/$EXEC"
+
           xcrun lipo "$APP/$EXEC" -verify_arch arm64
+
+          file "$APP/$EXEC"
+
+          printf 'APP_PATH=%s\n' "$APP" >> "$GITHUB_ENV"
+
+      - name: Package IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+
           mkdir -p Payload
-          ditto "$APP" 'Payload/Config Editor.app'
+
+          ditto "$APP_PATH" "Payload/$(basename "$APP_PATH")"
+
           zip -qry ConfigurationEditor.ipa Payload
+
+          test -s ConfigurationEditor.ipa
+
           unzip -tq ConfigurationEditor.ipa
-          unzip -Z1 ConfigurationEditor.ipa | grep -Fx 'Payload/Config Editor.app/Info.plist'
+
+          echo "IPA packaging completed"
+
+          ls -lh ConfigurationEditor.ipa
+
           shasum -a 256 ConfigurationEditor.ipa
 
       - name: Upload IPA
