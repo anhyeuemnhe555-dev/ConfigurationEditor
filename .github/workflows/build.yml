@@ -1,4 +1,3 @@
-```yaml
 name: Build IPA
 
 on:
@@ -115,4 +114,4 @@ jobs:
           path: xcodebuild.log
           if-no-files-found: ignore
           retention-days: 7
-```
+
