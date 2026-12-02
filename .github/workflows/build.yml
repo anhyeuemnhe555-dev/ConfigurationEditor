@@ -32,10 +32,10 @@ jobs:
         run: |
           set -euo pipefail
 
-          ZIP='ConfigApp_CleanBarFix_v5.zip'
+          ZIP='ConfigApp_LocaleTabs_v6.zip'
 
           test -f "$ZIP" || {
-            echo '::error::ConfigApp_CleanBarFix_v5.zip not found'
+            echo '::error::ConfigApp_LocaleTabs_v6.zip not found'
             exit 1
           }
 
@@ -108,7 +108,9 @@ jobs:
           zip -qry ConfigurationEditor.ipa Payload
 
           test -s ConfigurationEditor.ipa
+
           unzip -tq ConfigurationEditor.ipa
+
           unzip -Z1 ConfigurationEditor.ipa | grep -Fx "Payload/$(basename "$APP")/Info.plist"
 
           ls -lh ConfigurationEditor.ipa
