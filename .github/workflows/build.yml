@@ -22,30 +22,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           sw_vers
           uname -m
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-version
 
-      - name: Verify source
+      - name: Extract and verify source
         shell: bash
         run: |
           set -euo pipefail
 
-          ROOT='ConfigurationEditor'
-          ZIP='ConfigApp.zip'
+          ZIP='ConfigApp_AutoDecode_v3.zip'
 
-          if [ -f "$ZIP" ]; then
-            unzip -tq "$ZIP"
-            mkdir -p src
-            unzip -q "$ZIP" -d src
-            ROOT='src/ConfigurationEditor'
-          fi
+          test -f "$ZIP" || {
+            echo '::error::ConfigApp_AutoDecode_v3.zip not found'
+            exit 1
+          }
 
+          unzip -tq "$ZIP"
+          mkdir -p src
+          unzip -q "$ZIP" -d src
+
+          ROOT='src/ConfigurationEditor'
           PROJ="$ROOT/ConfigurationEditor.xcodeproj"
 
           printf 'PROJECT_PATH=%s\n' "$PROJ" >> "$GITHUB_ENV"
+          printf 'SOURCE_ROOT=%s\n' "$ROOT" >> "$GITHUB_ENV"
 
           test -f "$PROJ/project.pbxproj"
           test -f "$PROJ/xcshareddata/xcschemes/ConfigurationEditor.xcscheme"
@@ -78,9 +80,13 @@ jobs:
         run: |
           set -euo pipefail
 
-          APP='build/Build/Products/Release-iphoneos/Config Editor.app'
+          APP=$(find build/Build/Products/Release-iphoneos \
+            -maxdepth 1 \
+            -type d \
+            -name '*.app' \
+            -print -quit)
 
-          test -d "$APP" || {
+          test -n "$APP" || {
             echo '::error::Compiled app not found'
             exit 1
           }
@@ -97,18 +103,15 @@ jobs:
 
           mkdir -p Payload
 
-          ditto "$APP" 'Payload/Config Editor.app'
+          ditto "$APP" "Payload/$(basename "$APP")"
 
           zip -qry ConfigurationEditor.ipa Payload
 
           test -s ConfigurationEditor.ipa
-
           unzip -tq ConfigurationEditor.ipa
-
-          unzip -Z1 ConfigurationEditor.ipa | grep -Fx 'Payload/Config Editor.app/Info.plist'
+          unzip -Z1 ConfigurationEditor.ipa | grep -Fx "Payload/$(basename "$APP")/Info.plist"
 
           ls -lh ConfigurationEditor.ipa
-
           shasum -a 256 ConfigurationEditor.ipa
 
       - name: Upload IPA
