@@ -24,15 +24,26 @@ jobs:
           set -euo pipefail
           sw_vers
           uname -m
-          xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-version
+          selected=""
+          for developer in "$(xcode-select -p)" /Applications/Xcode*.app/Contents/Developer; do
+            [[ -d "$developer" ]] || continue
+            version=$(DEVELOPER_DIR="$developer" xcrun --sdk iphoneos --show-sdk-version 2>/dev/null) || continue
+            if [[ ${version%%.*} =~ ^[0-9]+$ ]] && (( ${version%%.*} >= 26 )); then
+              selected="$developer"
+              break
+            fi
+          done
+          [[ -n "$selected" ]] || { echo '::error::Xcode with iOS 26 SDK or newer is required'; exit 1; }
+          printf 'DEVELOPER_DIR=%s\n' "$selected" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$selected" xcodebuild -version
+          DEVELOPER_DIR="$selected" xcrun --sdk iphoneos --show-sdk-version
 
       - name: Extract and verify source
         shell: bash
         run: |
           set -euo pipefail
 
-          ZIP='ConfigApp_V9_GlassDrag.zip'
+          ZIP='ConfigApp_V9_LiquidGlass_Fix.zip'
           ROOT='ConfigurationEditor'
           if [ -f "$ZIP" ]; then
             unzip -tq "$ZIP"
@@ -80,6 +91,8 @@ jobs:
           test -n "$APP" || { echo '::error::Compiled app not found'; exit 1; }
 
           plutil -lint "$APP/Info.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "1.2.7"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "10"
 
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
           test -f "$APP/$EXEC"
@@ -100,7 +113,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigurationEditor-ipa
+          name: ConfigurationEditor-V9-LiquidGlass-unsigned
           path: ConfigurationEditor.ipa
           if-no-files-found: error
           compression-level: 0
@@ -114,4 +127,3 @@ jobs:
           path: xcodebuild.log
           if-no-files-found: ignore
           retention-days: 7
-
