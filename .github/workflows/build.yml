@@ -137,6 +137,24 @@ jobs:
           cat "$SOURCE_ROOT/Sources/ConfigurationCodec.swift" "$SOURCE_ROOT/Tests/EditorRecoverySmoke.swift" > recovery-test/main.swift
           xcrun swift recovery-test/main.swift
 
+      - name: Patch XML highlight for UIKit
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - "$SOURCE_ROOT/Sources/LargeTextEditor.swift" <<'PYTHON'
+          from pathlib import Path
+          import sys
+          p = Path(sys.argv[1])
+          text = p.read_text(encoding="utf-8")
+          before = "view.layoutManager.addTemporaryAttribute(.backgroundColor, value: UIColor.systemTeal.withAlphaComponent(0.30), forCharacterRange: anchor)"
+          after = "view.textStorage.addAttribute(NSAttributedString.Key.backgroundColor, value: UIColor.systemTeal.withAlphaComponent(0.30), range: anchor)"
+          if text.count(before) == 1 and after not in text:
+              p.write_text(text.replace(before, after, 1), encoding="utf-8")
+          elif before in text or text.count(after) != 1:
+              raise SystemExit("Unexpected LargeTextEditor.swift; check the V10.1 ZIP filename.")
+          print("UIKit XML highlight is ready.")
+          PYTHON
+
       - name: Compile unsigned iOS app
         shell: bash
         run: |
