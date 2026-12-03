@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          ZIP='ConfigApp_V9_LaunchFix.zip'
+          ZIP='ConfigApp_V9_AdminIcons.zip'
           ROOT='ConfigurationEditor'
           if [ -f "$ZIP" ]; then
             unzip -tq "$ZIP"
@@ -79,6 +79,16 @@ jobs:
           cat "$SOURCE_ROOT/Sources/CMSCodec.swift" "$SOURCE_ROOT/Tests/LocalSignerSmoke.swift" > signer-test/main.swift
           xcrun swift signer-test/main.swift
 
+      - name: Test vocabulary shape and signed-export ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p export-test
+          cat "$SOURCE_ROOT/Sources/ConfigurationCodec.swift" "$SOURCE_ROOT/Sources/StoredZIP.swift" "$SOURCE_ROOT/Tests/VocabularyExportSmoke.swift" > export-test/main.swift
+          xcrun swift export-test/main.swift "$PWD/export-test"
+          unzip -tq export-test/signed.zip
+          python3 "$SOURCE_ROOT/Tests/check_vocabulary_export.py" export-test
+
       - name: Compile unsigned iOS app
         shell: bash
         run: |
@@ -107,8 +117,8 @@ jobs:
           test -n "$APP" || { echo '::error::Compiled app not found'; exit 1; }
 
           plutil -lint "$APP/Info.plist"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "1.2.9"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "12"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "1.3.1"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "14"
 
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
           test -f "$APP/$EXEC"
@@ -129,7 +139,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigurationEditor-V9-LaunchFix-unsigned
+          name: ConfigurationEditor-V9-AdminIcons-unsigned
           path: ConfigurationEditor.ipa
           if-no-files-found: error
           compression-level: 0
