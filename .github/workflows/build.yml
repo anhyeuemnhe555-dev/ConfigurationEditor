@@ -43,14 +43,15 @@ jobs:
         run: |
           set -euo pipefail
 
-          ZIP='ConfigApp_V9_AdminIcons.zip'
-          ROOT='ConfigurationEditor'
-          if [ -f "$ZIP" ]; then
-            unzip -tq "$ZIP"
-            mkdir -p src
-            unzip -q "$ZIP" -d src
-            ROOT='src/ConfigurationEditor'
+          ZIP='ConfigApp_V10_1_Autosave.zip'
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::Missing $ZIP. Upload it to the repository root before running this workflow."
+            exit 1
           fi
+          unzip -tq "$ZIP"
+          mkdir -p src
+          unzip -q "$ZIP" -d src
+          ROOT='src/ConfigurationEditor'
           PROJ="$ROOT/ConfigurationEditor.xcodeproj"
 
           printf 'PROJECT_PATH=%s\n' "$PROJ" >> "$GITHUB_ENV"
@@ -120,6 +121,22 @@ jobs:
           print("Vocabulary plist, Unicode ZIP entries, CRC and exact bytes passed")
           PYTHON
 
+      - name: Test XML validation and navigation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p xml-test
+          cat "$SOURCE_ROOT/Sources/ConfigurationCodec.swift" "$SOURCE_ROOT/Tests/XMLNavigationSmoke.swift" > xml-test/main.swift
+          xcrun swift xml-test/main.swift
+
+      - name: Test app-private autosave recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p recovery-test
+          cat "$SOURCE_ROOT/Sources/ConfigurationCodec.swift" "$SOURCE_ROOT/Tests/EditorRecoverySmoke.swift" > recovery-test/main.swift
+          xcrun swift recovery-test/main.swift
+
       - name: Compile unsigned iOS app
         shell: bash
         run: |
@@ -148,8 +165,8 @@ jobs:
           test -n "$APP" || { echo '::error::Compiled app not found'; exit 1; }
 
           plutil -lint "$APP/Info.plist"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "1.3.1"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "14"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "1.4.1"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "16"
 
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
           test -f "$APP/$EXEC"
@@ -170,7 +187,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigurationEditor-V9-AdminIcons-unsigned
+          name: ConfigurationEditor-V10-1-Autosave-unsigned
           path: ConfigurationEditor.ipa
           if-no-files-found: error
           compression-level: 0
