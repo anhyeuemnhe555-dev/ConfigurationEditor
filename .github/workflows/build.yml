@@ -87,7 +87,38 @@ jobs:
           cat "$SOURCE_ROOT/Sources/ConfigurationCodec.swift" "$SOURCE_ROOT/Sources/StoredZIP.swift" "$SOURCE_ROOT/Tests/VocabularyExportSmoke.swift" > export-test/main.swift
           xcrun swift export-test/main.swift "$PWD/export-test"
           unzip -tq export-test/signed.zip
-          python3 "$SOURCE_ROOT/Tests/check_vocabulary_export.py" export-test
+          python3 - export-test <<'PYTHON'
+          from pathlib import Path
+          from unicodedata import normalize
+          import plistlib
+          import sys
+          import zipfile
+
+          root = Path(sys.argv[1])
+          with (root / "test.voicecontrolvocabulary").open("rb") as fp:
+              data = plistlib.load(fp)
+          assert set(data) == {"CACVocabularyEntries", "ExportDate", "SystemVersion"}
+          assert type(data["ExportDate"]) is float
+          assert data["SystemVersion"]["ProductName"] == "iPhone OS"
+          entries = data["CACVocabularyEntries"]
+          assert [e["Text"] for e in entries] == ["Chào buổi sáng", "Café & bánh <mới>"]
+          for entry in entries:
+              assert set(entry) == {"CreationDate", "ModificationDate", "LocaleIdentifier", "Text"}
+              assert entry["LocaleIdentifier"] == "en_US"
+              assert type(entry["CreationDate"]) is float and type(entry["ModificationDate"]) is float
+
+          # macOS may return decomposed Unicode names from file URLs.
+          # Compare canonical names, then verify the bytes of every real entry.
+          expected = ["Hồ sơ.mobileconfig", "Hồ sơ.crt"]
+          disk = {normalize("NFC", p.name): p for p in root.iterdir() if p.is_file()}
+          with zipfile.ZipFile(root / "signed.zip") as archive:
+              assert archive.testzip() is None
+              actual = archive.namelist()
+              assert [normalize("NFC", name) for name in actual] == expected, repr(actual)
+              for name in actual:
+                  assert archive.read(name) == disk[normalize("NFC", name)].read_bytes(), repr(name)
+          print("Vocabulary plist, Unicode ZIP entries, CRC and exact bytes passed")
+          PYTHON
 
       - name: Compile unsigned iOS app
         shell: bash
