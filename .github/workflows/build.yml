@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          ZIP='ConfigApp_V9_LocalSigner.zip'
+          ZIP='ConfigApp_V9_LaunchFix.zip'
           ROOT='ConfigurationEditor'
           if [ -f "$ZIP" ]; then
             unzip -tq "$ZIP"
@@ -62,6 +62,14 @@ jobs:
           test -f "$ROOT/Sources/CMSCodec.swift"
 
           xcodebuild -list -project "$PROJ"
+
+      - name: Test launch localization tables
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p launch-test
+          python3 "$SOURCE_ROOT/Tests/check_localization.py" "$SOURCE_ROOT/Sources/ConfigurationEditorApp.swift" > launch-test/main.swift
+          xcrun swift launch-test/main.swift
 
       - name: Test local CMS signing
         shell: bash
@@ -99,8 +107,8 @@ jobs:
           test -n "$APP" || { echo '::error::Compiled app not found'; exit 1; }
 
           plutil -lint "$APP/Info.plist"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "1.2.8"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "11"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "1.2.9"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "12"
 
           EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
           test -f "$APP/$EXEC"
@@ -121,7 +129,7 @@ jobs:
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigurationEditor-V9-LocalSigner-unsigned
+          name: ConfigurationEditor-V9-LaunchFix-unsigned
           path: ConfigurationEditor.ipa
           if-no-files-found: error
           compression-level: 0
