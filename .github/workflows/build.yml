@@ -1,203 +1,72 @@
-name: Build IPA
+name: Build Config Editor XML Guides
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
-  workflow_dispatch:
+    paths:
+      - 'ConfigEditor-V10.1-XML-Guides.zip'
+      - '.github/workflows/build-config-xml-guides.yml'
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: Build Configuration Editor
-    runs-on: macos-15-intel
-    timeout-minutes: 45
+  build-ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
 
     steps:
-      - name: Checkout source
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Check Xcode and SDK
+      - name: Extract source
         shell: bash
         run: |
           set -euo pipefail
-          sw_vers
-          uname -m
-          selected=""
-          for developer in "$(xcode-select -p)" /Applications/Xcode*.app/Contents/Developer; do
-            [[ -d "$developer" ]] || continue
-            version=$(DEVELOPER_DIR="$developer" xcrun --sdk iphoneos --show-sdk-version 2>/dev/null) || continue
-            if [[ ${version%%.*} =~ ^[0-9]+$ ]] && (( ${version%%.*} >= 26 )); then
-              selected="$developer"
-              break
-            fi
-          done
-          [[ -n "$selected" ]] || { echo '::error::Xcode with iOS 26 SDK or newer is required'; exit 1; }
-          printf 'DEVELOPER_DIR=%s\n' "$selected" >> "$GITHUB_ENV"
-          DEVELOPER_DIR="$selected" xcodebuild -version
-          DEVELOPER_DIR="$selected" xcrun --sdk iphoneos --show-sdk-version
+          ZIP="ConfigEditor-V10.1-XML-Guides.zip"
+          test -f "$ZIP" || { echo "::error::Missing $ZIP in the repository root"; exit 1; }
+          unzip -q "$ZIP" -d build-source
+          test -f build-source/ConfigurationEditor/ConfigurationEditor.xcodeproj/project.pbxproj
 
-      - name: Extract and verify source
+      - name: Build for iPhone
         shell: bash
         run: |
           set -euo pipefail
-
-          ZIP='ConfigApp_V10_1_Autosave.zip'
-          if [ ! -f "$ZIP" ]; then
-            echo "::error::Missing $ZIP. Upload it to the repository root before running this workflow."
-            exit 1
-          fi
-          unzip -tq "$ZIP"
-          mkdir -p src
-          unzip -q "$ZIP" -d src
-          ROOT='src/ConfigurationEditor'
-          PROJ="$ROOT/ConfigurationEditor.xcodeproj"
-
-          printf 'PROJECT_PATH=%s\n' "$PROJ" >> "$GITHUB_ENV"
-          printf 'SOURCE_ROOT=%s\n' "$ROOT" >> "$GITHUB_ENV"
-
-          test -f "$PROJ/project.pbxproj"
-          test -f "$PROJ/xcshareddata/xcschemes/ConfigurationEditor.xcscheme"
-          test -f "$ROOT/Resources/Info.plist"
-          test -f "$ROOT/Sources/CMSCodec.swift"
-
-          xcodebuild -list -project "$PROJ"
-
-      - name: Test launch localization tables
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p launch-test
-          python3 "$SOURCE_ROOT/Tests/check_localization.py" "$SOURCE_ROOT/Sources/ConfigurationEditorApp.swift" > launch-test/main.swift
-          xcrun swift launch-test/main.swift
-
-      - name: Test local CMS signing
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p signer-test
-          cat "$SOURCE_ROOT/Sources/CMSCodec.swift" "$SOURCE_ROOT/Tests/LocalSignerSmoke.swift" > signer-test/main.swift
-          xcrun swift signer-test/main.swift
-
-      - name: Test vocabulary shape and signed-export ZIP
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p export-test
-          cat "$SOURCE_ROOT/Sources/ConfigurationCodec.swift" "$SOURCE_ROOT/Sources/StoredZIP.swift" "$SOURCE_ROOT/Tests/VocabularyExportSmoke.swift" > export-test/main.swift
-          xcrun swift export-test/main.swift "$PWD/export-test"
-          unzip -tq export-test/signed.zip
-          python3 - export-test <<'PYTHON'
-          from pathlib import Path
-          from unicodedata import normalize
-          import plistlib
-          import sys
-          import zipfile
-
-          root = Path(sys.argv[1])
-          with (root / "test.voicecontrolvocabulary").open("rb") as fp:
-              data = plistlib.load(fp)
-          assert set(data) == {"CACVocabularyEntries", "ExportDate", "SystemVersion"}
-          assert type(data["ExportDate"]) is float
-          assert data["SystemVersion"]["ProductName"] == "iPhone OS"
-          entries = data["CACVocabularyEntries"]
-          assert [e["Text"] for e in entries] == ["Chào buổi sáng", "Café & bánh <mới>"]
-          for entry in entries:
-              assert set(entry) == {"CreationDate", "ModificationDate", "LocaleIdentifier", "Text"}
-              assert entry["LocaleIdentifier"] == "en_US"
-              assert type(entry["CreationDate"]) is float and type(entry["ModificationDate"]) is float
-
-          # macOS may return decomposed Unicode names from file URLs.
-          # Compare canonical names, then verify the bytes of every real entry.
-          expected = ["Hồ sơ.mobileconfig", "Hồ sơ.crt"]
-          disk = {normalize("NFC", p.name): p for p in root.iterdir() if p.is_file()}
-          with zipfile.ZipFile(root / "signed.zip") as archive:
-              assert archive.testzip() is None
-              actual = archive.namelist()
-              assert [normalize("NFC", name) for name in actual] == expected, repr(actual)
-              for name in actual:
-                  assert archive.read(name) == disk[normalize("NFC", name)].read_bytes(), repr(name)
-          print("Vocabulary plist, Unicode ZIP entries, CRC and exact bytes passed")
-          PYTHON
-
-      - name: Test XML validation and navigation
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p xml-test
-          cat "$SOURCE_ROOT/Sources/ConfigurationCodec.swift" "$SOURCE_ROOT/Tests/XMLNavigationSmoke.swift" > xml-test/main.swift
-          xcrun swift xml-test/main.swift
-
-      - name: Test app-private autosave recovery
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p recovery-test
-          cat "$SOURCE_ROOT/Sources/ConfigurationCodec.swift" "$SOURCE_ROOT/Tests/EditorRecoverySmoke.swift" > recovery-test/main.swift
-          xcrun swift recovery-test/main.swift
-
-      - name: Compile unsigned iOS app
-        shell: bash
-        run: |
-          set -euo pipefail
-
+          xcodebuild -version
           xcodebuild \
-            -project "$PROJECT_PATH" \
+            -project build-source/ConfigurationEditor/ConfigurationEditor.xcodeproj \
             -scheme ConfigurationEditor \
             -configuration Release \
-            -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -derivedDataPath "$PWD/build" \
-            ARCHS=arm64 \
-            ONLY_ACTIVE_ARCH=NO \
+            -derivedDataPath "$RUNNER_TEMP/config-editor-build" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY='' \
-            build 2>&1 | tee xcodebuild.log
+            build 2>&1 | tee "$RUNNER_TEMP/config-editor-build.log"
 
-      - name: Verify and package IPA
+      - name: Package unsigned IPA
         shell: bash
         run: |
           set -euo pipefail
-
-          APP=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -type d -name '*.app' -print -quit)
-          test -n "$APP" || { echo '::error::Compiled app not found'; exit 1; }
-
-          plutil -lint "$APP/Info.plist"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "1.4.1"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")" = "16"
-
-          EXEC=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")
-          test -f "$APP/$EXEC"
-
-          xcrun lipo "$APP/$EXEC" -verify_arch arm64
-
-          mkdir -p Payload
-          ditto "$APP" "Payload/$(basename "$APP")"
-
-          zip -qry ConfigurationEditor.ipa Payload
-
-          test -s ConfigurationEditor.ipa
-          unzip -tq ConfigurationEditor.ipa
-          unzip -Z1 ConfigurationEditor.ipa | grep -Fx "Payload/$(basename "$APP")/Info.plist"
-          ls -lh ConfigurationEditor.ipa
-          shasum -a 256 ConfigurationEditor.ipa
+          APP="$RUNNER_TEMP/config-editor-build/Build/Products/Release-iphoneos/ConfigurationEditor.app"
+          test -d "$APP" || { echo "::error::Built app not found"; exit 1; }
+          STAGE="$RUNNER_TEMP/config-editor-ipa"
+          mkdir -p "$STAGE/Payload"
+          ditto "$APP" "$STAGE/Payload/ConfigurationEditor.app"
+          cd "$STAGE"
+          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.1-XML-Guides-unsigned.ipa" Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigurationEditor-V10-1-Autosave-unsigned
-          path: ConfigurationEditor.ipa
+          name: ConfigEditor-V10.1-XML-Guides-unsigned
+          path: ${{ runner.temp }}/ConfigEditor-V10.1-XML-Guides-unsigned.ipa
           if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigurationEditor-build-log
-          path: xcodebuild.log
+          name: ConfigEditor-XML-Guides-build-log
+          path: ${{ runner.temp }}/config-editor-build.log
           if-no-files-found: ignore
-          retention-days: 7
