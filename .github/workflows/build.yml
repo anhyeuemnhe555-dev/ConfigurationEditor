@@ -6,7 +6,7 @@ on:
     branches: [main]
     paths:
       - 'ConfigEditor-V10.1-XML-Guides.zip'
-      - '.github/workflows/build-config-xml-guides.yml'
+      - '.github/workflows/build.yml'
 
 permissions:
   contents: read
@@ -15,44 +15,33 @@ jobs:
   build-ipa:
     runs-on: macos-26
     timeout-minutes: 30
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Extract source
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZIP="ConfigEditor-V10.1-XML-Guides.zip"
-          test -f "$ZIP" || { echo "::error::Missing $ZIP in the repository root"; exit 1; }
-          unzip -q "$ZIP" -d build-source
-          test -f build-source/ConfigurationEditor/ConfigurationEditor.xcodeproj/project.pbxproj
+      - uses: actions/checkout@v4
 
       - name: Build for iPhone
         shell: bash
         run: |
           set -euo pipefail
-          xcodebuild -version
+          unzip -q ConfigEditor-V10.1-XML-Guides.zip -d build-source
           xcodebuild \
             -project build-source/ConfigurationEditor/ConfigurationEditor.xcodeproj \
             -scheme ConfigurationEditor \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -derivedDataPath "$RUNNER_TEMP/config-editor-build" \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            build 2>&1 | tee "$RUNNER_TEMP/config-editor-build.log"
+            -derivedDataPath "$RUNNER_TEMP/config-derived" \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/config-products" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee "$RUNNER_TEMP/config-build.log"
 
       - name: Package unsigned IPA
         shell: bash
         run: |
           set -euo pipefail
-          APP="$RUNNER_TEMP/config-editor-build/Build/Products/Release-iphoneos/ConfigurationEditor.app"
-          test -d "$APP" || { echo "::error::Built app not found"; exit 1; }
-          STAGE="$RUNNER_TEMP/config-editor-ipa"
+          APP="$RUNNER_TEMP/config-products/Config Editor.app"
+          test -f "$APP/Info.plist"
+          STAGE="$RUNNER_TEMP/config-package"
           mkdir -p "$STAGE/Payload"
-          ditto "$APP" "$STAGE/Payload/ConfigurationEditor.app"
+          ditto "$APP" "$STAGE/Payload/Config Editor.app"
           cd "$STAGE"
           zip -qry "$RUNNER_TEMP/ConfigEditor-V10.1-XML-Guides-unsigned.ipa" Payload
 
@@ -68,5 +57,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ConfigEditor-XML-Guides-build-log
-          path: ${{ runner.temp }}/config-editor-build.log
+          path: ${{ runner.temp }}/config-build.log
           if-no-files-found: ignore
