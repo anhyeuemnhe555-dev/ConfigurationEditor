@@ -1,11 +1,11 @@
-name: Build Config Editor 10.2 Eco
+name: Build Config Editor 10.2 XML Escape
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'ConfigEditor-V10.2-Eco.zip'
+      - 'ConfigEditor-V10.2-XML-Escape.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -15,7 +15,6 @@ jobs:
   build-ipa:
     runs-on: macos-26
     timeout-minutes: 30
-
     steps:
       - uses: actions/checkout@v4
 
@@ -23,9 +22,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          unzip -q ConfigEditor-V10.2-Eco.zip -d build-source
+          ZIP='ConfigEditor-V10.2-XML-Escape.zip'
+          test -f "$ZIP" || { echo "::error::Upload $ZIP to the repository root first."; exit 1; }
+          printf '%s  %s\n' 'de7b7180a9ceb10fa128d4a3cb6ef59002f30b79d370da2e9032a37ed3f179a4' "$ZIP" | shasum -a 256 -c -
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/config-source"
           xcodebuild \
-            -project build-source/ConfigurationEditor/ConfigurationEditor.xcodeproj \
+            -project "$RUNNER_TEMP/config-source/ConfigurationEditor/ConfigurationEditor.xcodeproj" \
             -scheme ConfigurationEditor \
             -configuration Release \
             -destination 'generic/platform=iOS' \
@@ -44,19 +46,19 @@ jobs:
           mkdir -p "$STAGE/Payload"
           ditto "$APP" "$STAGE/Payload/Config Editor.app"
           cd "$STAGE"
-          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.2-Eco-unsigned.ipa" Payload
+          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.2-XML-Escape-unsigned.ipa" Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigEditor-V10.2-Eco-unsigned
-          path: ${{ runner.temp }}/ConfigEditor-V10.2-Eco-unsigned.ipa
+          name: ConfigEditor-V10.2-XML-Escape-unsigned
+          path: ${{ runner.temp }}/ConfigEditor-V10.2-XML-Escape-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigEditor-V10.2-Eco-build-log
+          name: ConfigEditor-V10.2-XML-Escape-build-log
           path: ${{ runner.temp }}/config-build.log
           if-no-files-found: ignore
