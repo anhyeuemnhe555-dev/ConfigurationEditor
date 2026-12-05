@@ -1,0 +1,64 @@
+name: Build Config Editor 10.2 XML Escape
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ConfigEditor-V10.2-XML-Escape.zip'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build-ipa:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build for iPhone
+        shell: bash
+        run: |
+          set -euo pipefail
+          ZIP='ConfigEditor-V10.2-XML-Escape.zip'
+          test -f "$ZIP" || { echo "::error::Upload $ZIP to the repository root first."; exit 1; }
+          printf '%s  %s\n' 'de7b7180a9ceb10fa128d4a3cb6ef59002f30b79d370da2e9032a37ed3f179a4' "$ZIP" | shasum -a 256 -c -
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/config-source"
+          xcodebuild \
+            -project "$RUNNER_TEMP/config-source/ConfigurationEditor/ConfigurationEditor.xcodeproj" \
+            -scheme ConfigurationEditor \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath "$RUNNER_TEMP/config-derived" \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/config-products" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee "$RUNNER_TEMP/config-build.log"
+
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          APP="$RUNNER_TEMP/config-products/Config Editor.app"
+          test -f "$APP/Info.plist"
+          STAGE="$RUNNER_TEMP/config-package"
+          mkdir -p "$STAGE/Payload"
+          ditto "$APP" "$STAGE/Payload/Config Editor.app"
+          cd "$STAGE"
+          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.2-XML-Escape-unsigned.ipa" Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConfigEditor-V10.2-XML-Escape-unsigned
+          path: ${{ runner.temp }}/ConfigEditor-V10.2-XML-Escape-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ConfigEditor-V10.2-XML-Escape-build-log
+          path: ${{ runner.temp }}/config-build.log
+          if-no-files-found: ignore
