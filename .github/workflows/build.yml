@@ -1,11 +1,11 @@
-name: Build Config Editor XML Guides
+name: Build Config Editor Eco
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'ConfigEditor-V10.1-XML-Guides.zip'
+      - 'ConfigEditor-V10.1-Eco.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          unzip -q ConfigEditor-V10.1-XML-Guides.zip -d build-source
+          unzip -q ConfigEditor-V10.1-Eco.zip -d build-source
           xcodebuild \
             -project build-source/ConfigurationEditor/ConfigurationEditor.xcodeproj \
             -scheme ConfigurationEditor \
@@ -43,19 +43,19 @@ jobs:
           mkdir -p "$STAGE/Payload"
           ditto "$APP" "$STAGE/Payload/Config Editor.app"
           cd "$STAGE"
-          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.1-XML-Guides-unsigned.ipa" Payload
+          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.1-Eco-unsigned.ipa" Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigEditor-V10.1-XML-Guides-unsigned
-          path: ${{ runner.temp }}/ConfigEditor-V10.1-XML-Guides-unsigned.ipa
+          name: ConfigEditor-V10.1-Eco-unsigned
+          path: ${{ runner.temp }}/ConfigEditor-V10.1-Eco-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigEditor-XML-Guides-build-log
+          name: ConfigEditor-Eco-build-log
           path: ${{ runner.temp }}/config-build.log
           if-no-files-found: ignore
