@@ -1,11 +1,11 @@
-name: Build Config Editor 10.2 XML Auto Repair
+name: Build Config Editor 10.2 Build 21
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'ConfigEditor-V10.2-XML-AutoRepair.zip'
+      - 'ConfigEditor-V10.2-Build21.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -22,9 +22,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP='ConfigEditor-V10.2-XML-AutoRepair.zip'
+          ZIP='ConfigEditor-V10.2-Build21.zip'
           test -f "$ZIP" || { echo "::error::Upload $ZIP to the repository root first."; exit 1; }
-          printf '%s  %s\n' 'de5d5fa4ade802eb88ef2729b1cf8794ef3f9df5e13c5c075a7f74347844fec7' "$ZIP" | shasum -a 256 -c -
+          printf '%s  %s\n' 'c21f930ef95a69ada7293a2e59fc8fd164a351735078cbe01eb45052a491b25e' "$ZIP" | shasum -a 256 -c -
           unzip -q "$ZIP" -d "$RUNNER_TEMP/config-source"
           SRC="$RUNNER_TEMP/config-source/ConfigurationEditor"
           mkdir -p "$RUNNER_TEMP/xml-smoke"
@@ -51,19 +51,19 @@ jobs:
           mkdir -p "$STAGE/Payload"
           ditto "$APP" "$STAGE/Payload/Config Editor.app"
           cd "$STAGE"
-          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.2-XML-AutoRepair-unsigned.ipa" Payload
+          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.2-Build21-unsigned.ipa" Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigEditor-V10.2-XML-AutoRepair-unsigned
-          path: ${{ runner.temp }}/ConfigEditor-V10.2-XML-AutoRepair-unsigned.ipa
+          name: ConfigEditor-V10.2-Build21-unsigned
+          path: ${{ runner.temp }}/ConfigEditor-V10.2-Build21-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigEditor-V10.2-XML-AutoRepair-build-log
+          name: ConfigEditor-V10.2-Build21-build-log
           path: ${{ runner.temp }}/config-build.log
           if-no-files-found: ignore
