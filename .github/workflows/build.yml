@@ -1,11 +1,11 @@
-name: Build Config Editor 10.2 Build 21
+name: Build Config Editor 10.2 Build 22
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'ConfigEditor-V10.2-Build21.zip'
+      - 'ConfigEditor-V10.2-Build22.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -22,9 +22,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP='ConfigEditor-V10.2-Build21.zip'
+          ZIP='ConfigEditor-V10.2-Build22.zip'
           test -f "$ZIP" || { echo "::error::Upload $ZIP to the repository root first."; exit 1; }
-          printf '%s  %s\n' 'c21f930ef95a69ada7293a2e59fc8fd164a351735078cbe01eb45052a491b25e' "$ZIP" | shasum -a 256 -c -
+          printf '%s  %s\n' 'd5335f5fd4d2d2c75365df8bdb99f44b0249501df8b61a796d3a4aa79bf7aa48' "$ZIP" | shasum -a 256 -c -
           unzip -q "$ZIP" -d "$RUNNER_TEMP/config-source"
           SRC="$RUNNER_TEMP/config-source/ConfigurationEditor"
           mkdir -p "$RUNNER_TEMP/xml-smoke"
@@ -51,19 +51,19 @@ jobs:
           mkdir -p "$STAGE/Payload"
           ditto "$APP" "$STAGE/Payload/Config Editor.app"
           cd "$STAGE"
-          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.2-Build21-unsigned.ipa" Payload
+          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.2-Build22-unsigned.ipa" Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigEditor-V10.2-Build21-unsigned
-          path: ${{ runner.temp }}/ConfigEditor-V10.2-Build21-unsigned.ipa
+          name: ConfigEditor-V10.2-Build22-unsigned
+          path: ${{ runner.temp }}/ConfigEditor-V10.2-Build22-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigEditor-V10.2-Build21-build-log
+          name: ConfigEditor-V10.2-Build22-build-log
           path: ${{ runner.temp }}/config-build.log
           if-no-files-found: ignore
