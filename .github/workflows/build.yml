@@ -1,11 +1,11 @@
-name: Build Config Editor 10.2 XML Escape
+name: Build Config Editor 10.2 XML Auto Repair
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - 'ConfigEditor-V10.2-XML-Escape.zip'
+      - 'ConfigEditor-V10.2-XML-AutoRepair.zip'
       - '.github/workflows/build.yml'
 
 permissions:
@@ -22,10 +22,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          ZIP='ConfigEditor-V10.2-XML-Escape.zip'
+          ZIP='ConfigEditor-V10.2-XML-AutoRepair.zip'
           test -f "$ZIP" || { echo "::error::Upload $ZIP to the repository root first."; exit 1; }
-          printf '%s  %s\n' 'de7b7180a9ceb10fa128d4a3cb6ef59002f30b79d370da2e9032a37ed3f179a4' "$ZIP" | shasum -a 256 -c -
+          printf '%s  %s\n' 'de5d5fa4ade802eb88ef2729b1cf8794ef3f9df5e13c5c075a7f74347844fec7' "$ZIP" | shasum -a 256 -c -
           unzip -q "$ZIP" -d "$RUNNER_TEMP/config-source"
+          SRC="$RUNNER_TEMP/config-source/ConfigurationEditor"
+          mkdir -p "$RUNNER_TEMP/xml-smoke"
+          { printf 'import Foundation\n'; cat "$SRC/Tests/XMLNavigationSmoke.swift"; } > "$RUNNER_TEMP/xml-smoke/main.swift"
+          xcrun swiftc "$SRC/Sources/ConfigurationCodec.swift" "$RUNNER_TEMP/xml-smoke/main.swift" -o "$RUNNER_TEMP/xml-smoke/check"
+          "$RUNNER_TEMP/xml-smoke/check"
           xcodebuild \
             -project "$RUNNER_TEMP/config-source/ConfigurationEditor/ConfigurationEditor.xcodeproj" \
             -scheme ConfigurationEditor \
@@ -46,19 +51,19 @@ jobs:
           mkdir -p "$STAGE/Payload"
           ditto "$APP" "$STAGE/Payload/Config Editor.app"
           cd "$STAGE"
-          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.2-XML-Escape-unsigned.ipa" Payload
+          zip -qry "$RUNNER_TEMP/ConfigEditor-V10.2-XML-AutoRepair-unsigned.ipa" Payload
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigEditor-V10.2-XML-Escape-unsigned
-          path: ${{ runner.temp }}/ConfigEditor-V10.2-XML-Escape-unsigned.ipa
+          name: ConfigEditor-V10.2-XML-AutoRepair-unsigned
+          path: ${{ runner.temp }}/ConfigEditor-V10.2-XML-AutoRepair-unsigned.ipa
           if-no-files-found: error
 
       - name: Upload build log
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ConfigEditor-V10.2-XML-Escape-build-log
+          name: ConfigEditor-V10.2-XML-AutoRepair-build-log
           path: ${{ runner.temp }}/config-build.log
           if-no-files-found: ignore
